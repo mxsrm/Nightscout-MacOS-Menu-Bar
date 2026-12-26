@@ -1,8 +1,5 @@
 # Nightscout MacOS Menu Bar
 
-## Download from the Mac App Store
-[Click here to get it from the App Store](https://apps.apple.com/au/app/nightscout-menu-bar/id1639776072?mt=12)
-
 ## Overview
 
 This app was built in the same spirit as the previous two great solutions to show your key Nightscout stats in the Mac OS menu bar:
@@ -37,35 +34,18 @@ I do this because I'm a type 1 diabetic myself (and use a Mac). I'm not doing it
 ## Problems
 Problems can be reported in the app by clicking **Report an issue** in the main menu.
 
-## How to install
-Install it from the [Mac App Store](https://apps.apple.com/au/app/nightscout-menu-bar/id1639776072?mt=12).
+## How to build and install
+You need macOS 27.3 or later and Xcode. Clone the repository, then run these from its folder:
 
-## How to build
-There's nothing to it - just download or clone and run from Xcode. Building from source requires macOS 27.3 or later.
+```bash
+xcodebuild -project NightscoutMenuBar.xcodeproj -scheme "Nightscout Menu Bar" -configuration Release -destination 'generic/platform=macOS' -derivedDataPath build
+```
 
-## Release Process (App Store)
-This project uses an Xcode Cloud deployment pipeline that is triggered by pushes to the repository.
+```bash
+ditto "build/Build/Products/Release/Nightscout Menu Bar.app" "/Applications/Nightscout Menu Bar.app"
+```
 
-Release checklist:
-1. Update app version metadata in `NightscoutMenuBar.xcodeproj/project.pbxproj`:
-    - `MARKETING_VERSION` (e.g. `3.2`)
-    - `CURRENT_PROJECT_VERSION` (increment for each upload)
-2. Commit and push to the release branch (`main`).
-3. Wait for the Xcode Cloud workflow to complete and upload the build to App Store Connect.
-4. In App Store Connect:
-    - Create/select the new app version (matching `MARKETING_VERSION`) if needed.
-    - Attach the newly uploaded build (`CURRENT_PROJECT_VERSION`).
-    - Submit for review.
-5. Publish the matching GitHub release:
-    - Run `scripts/release.sh` (add `--dry-run` first to preview).
-    - This tags the current `MARKETING_VERSION` and creates a GitHub release that
-      points users to the App Store. No binaries are attached.
-
-Notes:
-- The source of truth for binaries is Xcode Cloud from repo pushes.
-- Manual local archive/upload is not required for normal releases.
-- GitHub releases are informational only — the app is distributed via the Mac
-  App Store, so releases link there instead of shipping a standalone download.
+Quit the app before updating it. The build is signed for your own Mac only, so macOS may ask you to allow access to your existing settings after an update.
 
 ## how to use a crash report
 ```

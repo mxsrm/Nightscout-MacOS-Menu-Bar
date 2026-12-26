@@ -29,7 +29,7 @@ Own this codebase long-term: make practical, maintainable decisions.
 
 ## Commits and PR titles
 
-- Use Conventional Commits 1.0.0: `type(scope): description`, scope optional but preferably a component (`menu`, `widget`, `chart`, `settings`, `release`). Older history predates this.
+- Use Conventional Commits 1.0.0: `type(scope): description`, scope optional but preferably a component (`menu`, `widget`, `chart`, `settings`). Older history predates this.
 - Types: `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style`, `test`.
 - Start with a lowercase imperative verb, keep name capitalization (Nightscout, GitHub) and omit the final period.
 - Never bypass or disable hooks (including `--no-verify`); fix rejected messages.
@@ -39,10 +39,10 @@ Own this codebase long-term: make practical, maintainable decisions.
 - Add one `Assisted-by: AGENT_NAME:MODEL_VERSION` trailer to commits (including amendments) and PR descriptions, never `Co-Authored-By` or `Signed-off-by`. Use the exact session or user-supplied model version and variant; omit unknowns.
 - In issue and PR comments, attribute authorship on one trailing line.
 
-## Pushing, PRs and releases
+## Pushing, PRs and versions
 
 - Push only when asked, using `git pushall` (pushes the current branch to every remote). Report any failed remote.
-- Pushing `main` can trigger an App Store build through Xcode Cloud. Only bump versions, tag or run `scripts/release.sh` (without `--dry-run`) when asked; follow the README release checklist.
+- The app is built and installed locally only. When asked to bump `MARKETING_VERSION`, also increment `CURRENT_PROJECT_VERSION`.
 - Never rewrite history unless asked; update PRs with new commits.
 - PR descriptions: only what and why, under 1000 characters; no task/file lists or headings except `BREAKING`. End with references (`Fixes: <url>`).
 - Reference issues and PRs by full URL.
