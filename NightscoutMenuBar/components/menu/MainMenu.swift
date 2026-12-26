@@ -9,6 +9,9 @@
 //import Cocoa
 import SwiftUI
 
+private let projectURL = URL(string: "https://github.com/mxsrm/Nightscout-MacOS-Menu-Bar")!
+private let originalProjectURL = URL(string: "https://github.com/adamd9/Nightscout-MacOS-Menu-Bar")!
+
 class MainMenu: NSObject, NSMenuDelegate {
     private let menu = NSMenu()
     private let chartMenuItem = NSMenuItem()
@@ -201,41 +204,29 @@ class MainMenu: NSObject, NSMenuDelegate {
  
     }
     
-    // The selector that opens a standard about pane.
-    // You can see we also customise what appears in our
-    // about pane by creating a Credits.html file in the root
-    // of the project
     @objc func about(sender: NSMenuItem) {
         NSApp.activate(ignoringOtherApps: true)
         NSApp.orderFrontStandardAboutPanel(
             options: [
-                NSApplication.AboutPanelOptionKey.credits: NSMutableAttributedString(
-                    string: "Github Project",
-                    attributes:[
-                        NSAttributedString.Key.link: URL(string: "https://github.com/adamd9/NightscoutOSXMenuApp")!,
-                        NSAttributedString.Key.font: NSFont.boldSystemFont(ofSize: NSFont.smallSystemFontSize)
-                    ]
-                ),
-                NSApplication.AboutPanelOptionKey(
-                    rawValue: "Copyright"
-                ): "2022 Adam Dinneen"
+                .credits: aboutCredits(),
+                NSApplication.AboutPanelOptionKey(rawValue: "Copyright"): "2022 Adam Dinneen"
             ]
         )
     }
-    
-    // The selector that reports an issue
+
+    func aboutCredits() -> NSAttributedString {
+        let credits = NSMutableAttributedString()
+        for (title, url) in [("GitHub Project", projectURL), ("Original Project by Adam Dinneen", originalProjectURL)] {
+            credits.append(NSAttributedString(
+                string: (credits.length == 0 ? "" : "\n") + title,
+                attributes: [.link: url, .font: NSFont.boldSystemFont(ofSize: NSFont.smallSystemFontSize)]
+            ))
+        }
+        return credits
+    }
+
     @objc func reportIssue(sender: NSMenuItem) {
-        @AppStorage("nightscoutUrl") var nightscoutUrl = ""
-        let service = NSSharingService(named: NSSharingService.Name.composeEmail)
-        
-        service?.recipients = ["adam@greatmachineinthesky.com"]
-        service?.subject = "Nightscout Menu Bar - Report an Issue"
-        service?.perform(withItems: [
-            "Nightscout URL: " + nightscoutUrl,
-            "Please provide a description of the issue. Leaving your Nightscout URL included means that the developer can replicate the issue and fix it.",
-            "",
-            "Description of issue: "
-        ])
+        NSWorkspace.shared.open(projectURL.appending(path: "issues"))
     }
     
     // The selector that opens the current nightscout site
