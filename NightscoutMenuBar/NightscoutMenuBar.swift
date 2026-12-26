@@ -343,18 +343,24 @@ func displayStatus() -> (message: String, extraMessage: String?) {
 // Nightscout translates the pump age, e.g. "5m ago" or "vor 5m". Any other unit is hours or longer.
 private let minuteUnits = ["m", "м", "хв", "λ", "dk", "perc", "ד", "منذ", "분", "分"]
 
+private let noPumpData = "no recent data"
+
 func pumpDataIndicator(pumpAgo: String) -> String {
+    if (pumpAgo == noPumpData) {
+        return "☇"
+    }
     guard let match = pumpAgo.firstMatch(of: /(\d+)\s*(\D+)/), let value = Int(match.1) else {
         return ""
     }
-    if (value > 20 || !minuteUnits.contains { match.2.hasPrefix($0) }) {
+    if (!minuteUnits.contains { match.2.hasPrefix($0) }) {
         return "☇"
     }
-    return value > 10 ? "⚠" : ""
+    return value > 30 ? "⚠" : "" // AndroidAPS may read the pump only every 15 to 20 minutes
 }
 
 func parseExtraInfo(properties: [String: Any]) {
-    let pumpData = (properties["pump"] as? [String: Any])?["data"] as? [String: Any]
+    let pump = properties["pump"] as? [String: Any]
+    let pumpData = pump?["data"] as? [String: Any]
 
     // Missing values become empty so an old IOB or pump status is never shown as current.
     otherinfo.loopIob = displayValue(properties["iob"])
@@ -362,6 +368,9 @@ func parseExtraInfo(properties: [String: Any]) {
     otherinfo.pumpAgo = displayValue(pumpData?["clock"])
     otherinfo.pumpBatt = displayValue(pumpData?["battery"])
     otherinfo.pumpReservoir = displayValue(pumpData?["reservoir"])
+    if (pump?["pump"] is [String: Any] && otherinfo.pumpAgo.isEmpty && otherinfo.pumpBatt.isEmpty && otherinfo.pumpReservoir.isEmpty) {
+        otherinfo.pumpAgo = noPumpData // AndroidAPS sends an empty status once the last pump read is over an hour old
+    }
 
     nsmodel.statusItem.updateOtherInfo(otherinfo: otherinfo)
 }

@@ -94,8 +94,8 @@ final class Nightscout_Menu_Bar_Tests: XCTestCase {
     }
 
     func testPumpDataIndicator() {
-        let expected = ["": "", "10m ago": "", "11m ago": "⚠", "20m ago": "⚠", "21m ago": "☇", "1h ago": "☇", "2d ago": "☇",
-                        "vor 5m": "", "vor 25m": "☇", "vor 2h": "☇", "il y a 15 min": "⚠", "3u geleden": "☇", "in the future": ""]
+        let expected = ["": "", "30m ago": "", "31m ago": "⚠", "59m ago": "⚠", "1h ago": "☇", "2d ago": "☇",
+                        "vor 5m": "", "vor 35m": "⚠", "vor 2h": "☇", "il y a 45 min": "⚠", "3u geleden": "☇", "in the future": ""]
         for (pumpAgo, indicator) in expected {
             XCTAssertEqual(pumpDataIndicator(pumpAgo: pumpAgo), indicator, pumpAgo)
         }
@@ -161,10 +161,14 @@ final class Nightscout_Menu_Bar_Tests: XCTestCase {
         XCTAssertEqual(text(readingAge: 4, refreshAge: 1, error: "offline"), "120!")
         XCTAssertEqual(text(readingAge: 20, refreshAge: 17), "???")
 
-        parseExtraInfo(properties: ["iob": ["display": "1.5"], "pump": ["data": ["clock": ["display": "25m ago"]]]])
+        parseExtraInfo(properties: ["iob": ["display": "1.5"], "pump": ["data": ["clock": ["display": "1h ago"]]]])
         UserDefaults.standard.set(true, forKey: "showLoopData")
         defer { UserDefaults.standard.removeObject(forKey: "showLoopData") }
         XCTAssertEqual(text(readingAge: 4, refreshAge: 1), "☇ 120")
+        parseExtraInfo(properties: ["pump": ["data": ["clock": NSNull()]]]) // no pump in use
+        XCTAssertEqual(displayStatus().message, "120")
+        parseExtraInfo(properties: ["pump": ["pump": [:], "data": ["clock": NSNull()]]]) // pump unread for over an hour
+        XCTAssertEqual(displayStatus().message, "☇ 120")
         lastLoopRefresh = Date().addingTimeInterval(-300)
         refreshDisplay()
         XCTAssertEqual(displayStatus().message, "120") // old pump data is cleared

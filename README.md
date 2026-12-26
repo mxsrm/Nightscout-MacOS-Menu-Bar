@@ -36,8 +36,8 @@ Click the menu bar item, then the gear icon, and enter your Nightscout URL. If y
 | `120 →!` | This is an earlier reading: the last refresh failed, or Nightscout hasn't answered for 2 minutes |
 | `???` | The latest reading is more than 15 minutes old |
 | `[network]` | No recent readings could be loaded; open the menu for the reason |
-| `⚠ 120 →` | Pump data is more than 10 minutes old |
-| `☇ 120 →` | Pump data is more than 20 minutes old |
+| `⚠ 120 →` | Pump data is more than 30 minutes old |
+| `☇ 120 →` | Pump data is an hour old or more, or missing |
 
 The change since the last reading is hidden after a gap of more than 9 minutes. The pump warnings need **Show Loop data** to be turned on.
 
