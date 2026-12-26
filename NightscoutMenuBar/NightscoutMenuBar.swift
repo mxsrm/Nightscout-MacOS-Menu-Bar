@@ -22,6 +22,10 @@ private let urlSession: URLSession = {
     return URLSession(configuration: configuration)
 }()
 private var refreshTask: Task<Void, Never>?
+private let refreshTimeout: TimeInterval = 120 // two refresh intervals, so a normal slow refresh isn't flagged
+var lastRefresh: Date? // last time readings were loaded
+var refreshError: String?
+var lastLoopRefresh: Date?
 var dockIconManager = DockIconManager.shared
 
 @main
@@ -57,6 +61,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         dockIconManager.hideDock()
         getEntries()
         setupRefreshTimer()
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { getEntries() } // the timer pauses during sleep
+        }
     }
 
 
@@ -205,12 +212,14 @@ func parseEntries(from data: Data, now: Date = Date()) -> [Entry] {
 
 func populateEntries(from data: Data) {
     store.entries = parseEntries(from: data)
+    store.orderByTime()
 }
 
 func destroyMenuItem() {
     nsmodel.statusItem.destroyStatusItem()
 }
 func getEntries() {
+    refreshDisplay() // readings must age even while the network hangs
     refreshTask?.cancel() // a slow old response must not overwrite a newer one
     refreshTask = Task { await refresh() }
 }
@@ -244,9 +253,6 @@ private func refresh() async {
     @AppStorage("nightscoutUrl") var nightscoutUrl = ""
     @AppStorage("showLoopData") var showLoopData = false
 
-    if (store.entries.isEmpty) {
-        nsmodel.updateDisplay(message: "[loading]", extraMessage: "Getting initial entries...")
-    }
     if (nightscoutUrl == "") {
         handleNetworkFail(reason: "Add your Nightscout URL in Preferences")
         return
@@ -264,7 +270,8 @@ private func refresh() async {
         handleNetworkFail(reason: error.localizedDescription)
         return
     }
-    nsmodel.statusItem.populateHistoryMenu(store: store)
+    lastRefresh = Date()
+    refreshError = nil
     refreshDisplay()
 
     guard showLoopData else { return }
@@ -279,35 +286,58 @@ private func refresh() async {
         print("Network error getting other info: " + error.localizedDescription)
     }
     guard !Task.isCancelled else { return }
+    lastLoopRefresh = Date()
     parseExtraInfo(properties: properties)
+    refreshDisplay()
 }
 
 private func handleNetworkFail(reason: String) {
     print("Network error source: " + reason)
-    if (store.entries.isEmpty || isStaleEntry(entry: store.entries[0], staleThresholdMin: 15)) {
-        nsmodel.emptyHistoryMenu()
-        nsmodel.updateDisplay(message: "[network]", extraMessage: reason)
-    } else {
-        nsmodel.statusItem.populateHistoryMenu(store: store)
-        nsmodel.updateDisplay(message: bgValueFormatted(entry: store.entries[0]) + "!", extraMessage: "Temporary network failure")
+    refreshError = reason
+    if let latest = store.entries.first, isStaleEntry(entry: latest, staleThresholdMin: 15) {
+        store.entries.removeAll()
     }
+    refreshDisplay()
 }
 
-private func refreshDisplay() {
+private func isRecent(_ date: Date?) -> Bool {
+    guard let date else { return false }
+    return abs(date.timeIntervalSinceNow) <= refreshTimeout
+}
+
+// Uses only stored data and the clock, so it never waits for the network.
+func refreshDisplay() {
+    if (lastLoopRefresh != nil && !isRecent(lastLoopRefresh)) {
+        lastLoopRefresh = nil
+        parseExtraInfo(properties: [:])
+    }
+    if (store.entries.isEmpty) {
+        nsmodel.emptyHistoryMenu()
+    }
+    let status = displayStatus()
+    nsmodel.updateDisplay(message: status.message, extraMessage: status.extraMessage)
+}
+
+func displayStatus() -> (message: String, extraMessage: String?) {
     @AppStorage("showLoopData") var showLoopData = false
 
-    guard let latest = store.entries.first else { return }
+    guard let latest = store.entries.first else {
+        return refreshError.map { ("[network]", $0) } ?? ("[loading]", "Getting initial entries...")
+    }
+    let isConfirmed = refreshError == nil && isRecent(lastRefresh)
+    let waitingMessage = refreshError == nil ? "Waiting for Nightscout..." : "Temporary network failure"
     if (isStaleEntry(entry: latest, staleThresholdMin: 15)) {
-        nsmodel.updateDisplay(message: "???", extraMessage: "No recent readings from CGM")
-        return
+        return ("???", isConfirmed ? "No recent readings from CGM" : waitingMessage)
+    }
+    if (!isConfirmed) {
+        return (bgValueFormatted(entry: latest) + "!", waitingMessage)
     }
 
     let pumpIndicator = showLoopData ? pumpDataIndicator(pumpAgo: otherinfo.pumpAgo) : ""
     if (pumpIndicator != "") {
-        nsmodel.updateDisplay(message: pumpIndicator + " " + bgValueFormatted(entry: latest), extraMessage: "No recent data from Pump")
-    } else {
-        nsmodel.updateDisplay(message: bgValueFormatted(entry: latest), extraMessage: nil)
+        return (pumpIndicator + " " + bgValueFormatted(entry: latest), "No recent data from Pump")
     }
+    return (bgValueFormatted(entry: latest), nil)
 }
 
 // Nightscout translates the pump age, e.g. "5m ago" or "vor 5m". Any other unit is hours or longer.
@@ -334,7 +364,6 @@ func parseExtraInfo(properties: [String: Any]) {
     otherinfo.pumpReservoir = displayValue(pumpData?["reservoir"])
 
     nsmodel.statusItem.updateOtherInfo(otherinfo: otherinfo)
-    refreshDisplay()
 }
 
 func displayValue(_ property: Any?) -> String {

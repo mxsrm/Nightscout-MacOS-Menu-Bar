@@ -144,4 +144,30 @@ final class Nightscout_Menu_Bar_Tests: XCTestCase {
         XCTAssertEqual(text([(0, 401), (5, 380)]), "HIGH")
     }
 
+    func testDisplayAgesWithoutNetwork() {
+        defer {
+            populateEntries(from: Data())
+            (lastRefresh, refreshError, lastLoopRefresh) = (nil, nil, nil)
+        }
+        func text(readingAge: Double, refreshAge: Double, error: String? = nil) -> String {
+            let date = (Date().timeIntervalSince1970 - readingAge * 60) * 1000
+            populateEntries(from: Data("[{\"sgv\": 120, \"date\": \(date)}]".utf8))
+            lastRefresh = Date().addingTimeInterval(-refreshAge * 60)
+            refreshError = error
+            return displayStatus().message
+        }
+        XCTAssertEqual(text(readingAge: 4, refreshAge: 1), "120")
+        XCTAssertEqual(text(readingAge: 8, refreshAge: 5), "120!") // woke up, no response yet
+        XCTAssertEqual(text(readingAge: 4, refreshAge: 1, error: "offline"), "120!")
+        XCTAssertEqual(text(readingAge: 20, refreshAge: 17), "???")
+
+        parseExtraInfo(properties: ["iob": ["display": "1.5"], "pump": ["data": ["clock": ["display": "25m ago"]]]])
+        UserDefaults.standard.set(true, forKey: "showLoopData")
+        defer { UserDefaults.standard.removeObject(forKey: "showLoopData") }
+        XCTAssertEqual(text(readingAge: 4, refreshAge: 1), "☇ 120")
+        lastLoopRefresh = Date().addingTimeInterval(-300)
+        refreshDisplay()
+        XCTAssertEqual(displayStatus().message, "120") // old pump data is cleared
+    }
+
 }
