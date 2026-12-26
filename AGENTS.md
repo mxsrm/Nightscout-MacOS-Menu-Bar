@@ -1,0 +1,49 @@
+# Agent instructions
+
+Own this codebase long-term: make practical, maintainable decisions.
+
+## Project
+
+- Native macOS 13+ menu bar app (Swift 5, SwiftUI in AppKit, sandboxed) showing Nightscout glucose data. No third-party dependencies; keep it that way.
+- `NightscoutMenuBar/NightscoutMenuBar.swift` holds the app entry point, refresh cycle, networking and parsing; UI lives in `components/`.
+- The Xcode project lists files explicitly: add new Swift files to `project.pbxproj` and the right target.
+- Test with full Xcode: `xcodebuild test -project NightscoutMenuBar.xcodeproj -scheme "Nightscout Menu Bar" -destination 'platform=macOS'`. If Xcode is unavailable, say what was not verified.
+
+## Health data and privacy
+
+- People read this app at a glance to manage diabetes: never present old, failed or missing data as current.
+- Server responses can be empty, partial or not JSON: never force-unwrap or trap on them.
+- Keep both units (mg/dL, mmol/L) and both menu bar styles (normal, legacy) working.
+- Never log access tokens or URLs and errors containing them.
+- Update UI and shared state on the main thread only.
+
+## Code
+
+- Verify before claiming; never assume.
+- Make the smallest clean change, reuse existing code and cut unneeded diff.
+- Skip unrealistic edge cases; ask before skipping one that risks data loss, security or a misleading reading.
+- Comment rarely and briefly (preferably same-line), explaining why. Never narrate the code, change or prompt. Keep comments that still apply. Needing a paragraph means simplifying the code.
+- Fix causes; don't silence compiler warnings or weaken tests. If unavoidable, scope narrowly and give the reason in a trailing comment.
+- Write the fewest, fastest tests, preferring unit tests and extending existing ones.
+- Keep docs concise and user-facing, without implementation details.
+
+## Commits and PR titles
+
+- Use Conventional Commits 1.0.0: `type(scope): description`, scope optional but preferably a component (`menu`, `widget`, `chart`, `settings`, `release`). Older history predates this.
+- Types: `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style`, `test`.
+- Start with a lowercase imperative verb, keep name capitalization (Nightscout, GitHub) and omit the final period.
+- Never bypass or disable hooks (including `--no-verify`); fix rejected messages.
+
+## Attribution
+
+- Add one `Assisted-by: AGENT_NAME:MODEL_VERSION` trailer to commits (including amendments) and PR descriptions, never `Co-Authored-By` or `Signed-off-by`. Use the exact session or user-supplied model version and variant; omit unknowns.
+- In issue and PR comments, attribute authorship on one trailing line.
+
+## Pushing, PRs and releases
+
+- Push only when asked, using `git pushall` (pushes the current branch to every remote). Report any failed remote.
+- Pushing `main` can trigger an App Store build through Xcode Cloud. Only bump versions, tag or run `scripts/release.sh` (without `--dry-run`) when asked; follow the README release checklist.
+- Never rewrite history unless asked; update PRs with new commits.
+- PR descriptions: only what and why, under 1000 characters; no task/file lists or headings except `BREAKING`. End with references (`Fixes: <url>`).
+- Reference issues and PRs by full URL.
+- Keep PR titles and descriptions current when pushing.
