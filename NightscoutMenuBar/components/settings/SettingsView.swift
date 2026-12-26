@@ -122,7 +122,6 @@ struct SettingsView: View {
                         let result = settings.glTokenTemp.range(of: tokenPattern, options: .regularExpression)
                         let validToken = siteIsGluroo ? true : (result != nil || settings.glTokenTemp == "")
                         if (validToken) {
-                            print(settings.glTokenTemp)
                             settings.glIsEditToken = false
                         } else {
                             print("Token is invalid!")
@@ -419,6 +418,9 @@ struct SettingsView: View {
         displayShowBGDifference = false
         displayShowIOB = false
         graphEnabled = false
+        displayNSIcon = true
+        showHiddenWarning = true
+        useLegacyStatusItem = false
         if #available(macOS 13.0, *) {
             try? SMAppService.mainApp.unregister()
             launchAtLoginEnabled = false
