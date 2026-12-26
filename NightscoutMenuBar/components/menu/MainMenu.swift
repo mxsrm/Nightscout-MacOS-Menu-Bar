@@ -206,12 +206,14 @@ class MainMenu: NSObject, NSMenuDelegate {
     
     @objc func about(sender: NSMenuItem) {
         NSApp.activate(ignoringOtherApps: true)
-        NSApp.orderFrontStandardAboutPanel(
-            options: [
-                .credits: aboutCredits(),
-                NSApplication.AboutPanelOptionKey(rawValue: "Copyright"): "2022 Adam Dinneen"
-            ]
-        )
+        var options: [NSApplication.AboutPanelOptionKey: Any] = [
+            .credits: aboutCredits(),
+            NSApplication.AboutPanelOptionKey(rawValue: "Copyright"): "2022 Adam Dinneen"
+        ]
+        if let commit = Bundle.main.object(forInfoDictionaryKey: "BuildCommit") as? String, !commit.isEmpty { // only set by just
+            options[.version] = commit // replaces the build number
+        }
+        NSApp.orderFrontStandardAboutPanel(options: options)
     }
 
     func aboutCredits() -> NSAttributedString {

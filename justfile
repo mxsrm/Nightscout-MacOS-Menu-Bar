@@ -10,8 +10,10 @@ test:
 clean:
     rm -rf build
 
+# Build the app, with the commit for the About window.
 build:
-    {{xcodebuild}} build -configuration Release -destination 'generic/platform=macOS'
+    {{xcodebuild}} build -configuration Release -destination 'generic/platform=macOS' \
+        "BUILD_COMMIT=g$(git describe --always --dirty --exclude '*')"
 
 # Build the app, replace the installed one and start it.
 install: build
