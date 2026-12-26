@@ -1,40 +1,20 @@
-# Nightscout MacOS Menu Bar
+# Nightscout Menu Bar
 
-## Overview
+A native macOS menu bar app that shows your current glucose reading from [Nightscout](https://nightscout.github.io).
 
-This app was built in the same spirit as the previous two great solutions to show your key Nightscout stats in the Mac OS menu bar:
-* [mddub/nightscout-osx-menubar - GitHub](https://github.com/mddub/nightscout-osx-menubar)
-* [Nightscout Menu Bar - GitHub](https://github.com/mpangburn/NightscoutMenuBar)
+<img src="assets/screenshot.png" alt="The menu with insulin on board, pump status and a glucose graph" width="450">
 
-This solution is 100% native (no Python or external dependencies), and adds a few extra features/info.
+## Features
 
-[![main app screenshot](/assets/screenshot_opened_small.png)](/assets/screenshot_opened.png)
+- Current reading and trend in the menu bar, in mg/dL or mmol/L
+- Optional graph, change since the last reading, insulin on board (IOB) and time since the last reading
+- Menu with a graph and the readings from the last hour
+- IOB, carbs on board (COB) and pump status for loopers
+- Clear warnings when data is old or missing
+- Launch at login
 
-## Key Features
-* Show your current BG in the system bar at the top of your screen on Mac
-* Get some additional details for those of you also looping, such as IOB, COB and pump stats.
-* Show a mini version of the graph (including predictions) when you click on the widget
-* Access your recent BG history
-* Indicate to you when the data is stale (due to readings not being in Nightscout)
-* Option to start automatically on login
+## Install
 
-## Planned Features
-* Allow the setup of multiple profiles to monitor more than one person
-
-
-## How to Support
-<a href="https://ko-fi.com/adamdinneen" target="_blank">
-    <img src="https://az743702.vo.msecnd.net/cdn/kofi3.png?v=0" alt="Buy Me a Coffee at ko-fi.com" height="46">
-</a>
-
-I do this because I'm a type 1 diabetic myself (and use a Mac). I'm not doing it to make money, but a few people have asked to contribute so here's the deal:
-* If I get up to USD 99 in donations in a year, this will go to paying for my Apple Developer License
-* Anything over USD 99 I'll donate to the Nightscout foundation (https://www.nightscoutfoundation.org/)
-
-## Problems
-Problems can be reported in the app by clicking **Report an issue** in the main menu.
-
-## How to build and install
 You need macOS 27.3 or later, Xcode and [just](https://just.systems). Clone the repository, then run this from its folder:
 
 ```bash
@@ -43,29 +23,27 @@ just install
 
 This builds the app, replaces the copy in your Applications folder and starts it. The build is signed for your own Mac only, so macOS may ask you to allow access to your existing settings after an update.
 
-## how to use a crash report
-```
-dSYMs atos -o Nightscout\ Menu\ Bar.app.dSYM -l 0x1043fc000 0x104419bb4
-bgValueFormatted(entry:) (in Nightscout Menu Bar) (NightscoutMenuBar.swift:529)
-```
+## Set up
 
-The dSYM files are generated when you build your application in Xcode. They contain the debug symbols for your application, which are crucial for symbolication of crash reports. Here's how you can find them:
+Click the menu bar item, then the gear icon, and enter your Nightscout URL. If your site requires it, add an access token, which you create in Nightscout under **Admin Tools > Subjects**. Don't use your API secret, except on Gluroo sites.
 
-Within Xcode:
+## What the menu bar shows
 
-If you have archived your app using Xcode, the dSYM files will be included in the archive. To locate them:
-Open Xcode and go to the "Window" menu.
-Select "Organizer".
-Choose your app from the list of archives.
-Right-click on the archive and select "Show in Finder".
-Right-click on the archive in Finder and choose "Show Package Contents".
-You will find the dSYM files in the "dSYMs" folder.
+| Display | Meaning |
+| --- | --- |
+| `120 →` | Current reading and trend |
+| `120 →!` | The last refresh failed, so this is an earlier reading |
+| `???` | The latest reading is more than 15 minutes old |
+| `[network]` | No recent readings could be loaded; open the menu for the reason |
+| `⚠ 120 →` | Pump data is more than 5 minutes old |
+| `☇ 120 →` | Pump data is more than 20 minutes old |
 
-In the provided crash report, you can identify the load address and the memory address where the crash occurred:
+The pump warnings need **Show Loop data** to be turned on.
 
-Load Address: This is the base address where the application binary is loaded into memory. In your crash report, the load address for the "Nightscout Menu Bar" application is listed in the lines where the crash occurred. It is the hexadecimal number right after the application name in each line of the "Thread 0 Crashed" section. For the first line of the crash (0 Nightscout Menu Bar 0x104419bb4 0x1043fc000 + 121780), the load address is 0x1043fc000. This address is where the app's executable is loaded in memory.
+## Credits
 
-Memory Address (Crash Address): This is the specific address at which the crash occurred. It's often the address where an exception or a problematic instruction was executed. In your report, it's the second hexadecimal number in the line where the crash occurred. For the same line (0 Nightscout Menu Bar 0x104419bb4 0x1043fc000 + 121780), the memory address where the crash happened is 0x104419bb4.
+This is a modified version of [Nightscout MacOS Menu Bar](https://github.com/adamd9/Nightscout-MacOS-Menu-Bar) by Adam Dinneen and contributors. The original project has no license, so its authors keep all rights to their work.
 
 ## Disclaimer
-This project is intended for educational and informational purposes only. It is not FDA approved and should not be used to make medical decisions. It is neither affiliated with nor endorsed by Dexcom.
+
+This app is for educational and informational purposes only. It is not FDA approved and must not be used to make medical decisions. It is not affiliated with or endorsed by Nightscout or Dexcom.
