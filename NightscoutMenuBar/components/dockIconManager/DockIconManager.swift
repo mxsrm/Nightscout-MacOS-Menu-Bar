@@ -64,28 +64,7 @@ class DockIconManager {
         alert.messageText = "Nightscout Menu Bar was hidden by the OS"
         alert.informativeText = "Try turning off features like the graph, icon etc in Preferences. \n\nYou can choose which items are hidden by the notch by holding ⌘ and dragging items into the notch."
         alert.addButton(withTitle: "OK")
-        if #available(macOS 14.0, *) {
-        } else {
-            alert.addButton(withTitle: "Open Preferences")
-        }
-        let response = alert.runModal()
+        alert.runModal()
         isAlertShowing = false
-        
-        switch response {
-        case .alertFirstButtonReturn:
-            // OK button clicked
-            break
-        case .alertSecondButtonReturn:
-            // Open Preferences button clicked
-            NSApp.activate(ignoringOtherApps: true)
-            if #available(macOS 13, *) {
-                 NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
-            } else {
-                NSApp.sendAction(Selector(("showPreferencesWindow:")), to: nil, from: nil)
-            }
-            break
-        default:
-            break
-        }
     }
 }

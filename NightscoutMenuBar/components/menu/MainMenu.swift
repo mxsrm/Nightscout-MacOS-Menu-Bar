@@ -11,9 +11,8 @@ import SwiftUI
 
 class MainMenu: NSObject, NSMenuDelegate {
     private let menu = NSMenu()
-    @State private var chartMenuItem: NSMenuItem  = NSMenuItem()
-    @State private var otherInfoBoardMenuItem: NSMenuItem = NSMenuItem()
-    @State private var historySubMenu: NSMenu?
+    private let chartMenuItem = NSMenuItem()
+    private let otherInfoBoardMenuItem = NSMenuItem()
     var dockIconManager = DockIconManager.shared
 
     func build() -> NSMenu {
@@ -145,20 +144,13 @@ class MainMenu: NSObject, NSMenuDelegate {
         }
 
         if let existingHistoryMenuItem = menu.item(withTitle: "History") {
-            // Update existing History menu item
-            if historySubMenu != nil {
-                existingHistoryMenuItem.submenu = newHistorySubMenu
-            } else {
-                existingHistoryMenuItem.submenu = newHistorySubMenu
-                historySubMenu = newHistorySubMenu // Save the reference
-            }
+            existingHistoryMenuItem.submenu = newHistorySubMenu
         } else {
             // Create a new History menu item
             let newHistoryMenuItem = NSMenuItem(title: "History", action: nil, keyEquivalent: "")
             newHistoryMenuItem.submenu = newHistorySubMenu
             menu.addItem(newHistoryMenuItem)
             menu.addItem(NSMenuItem.separator())
-            historySubMenu = newHistorySubMenu // Save the reference
         }
     }
     
@@ -231,16 +223,6 @@ class MainMenu: NSObject, NSMenuDelegate {
         )
     }
     
-    @objc func settings(sender: NSMenuItem) {
-        NSApp.activate(ignoringOtherApps: true)
-        if #available(macOS 13, *) {
-          NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
-        } else {
-          NSApp.sendAction(Selector(("showPreferencesWindow:")), to: nil, from: nil)
-        }
-        
-    }
-    
     // The selector that reports an issue
     @objc func reportIssue(sender: NSMenuItem) {
         @AppStorage("nightscoutUrl") var nightscoutUrl = ""
@@ -305,32 +287,20 @@ class MainMenu: NSObject, NSMenuDelegate {
                 Text("Nightscout Menu Bar")
                     .font(.headline)
                 Spacer()
-                if #available(macOS 14.0, *) {
-                    SettingsLink {
-                        Image(systemName: "gear")
-                            .resizable()
-                            .frame(width: 15, height: 15)
-                            .padding(4)
-                            .foregroundColor(isHovering ? .secondary : .primary)
-                            .background(isHovering ? .tertiary : .quinary)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    .background(.quinary)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .onHover(perform: { hovering in
-                        isHovering =  hovering
-                    })
-                } else {
-                    Button("Settings") {
-                        NSApp.activate(ignoringOtherApps: true)
-                        if #available(macOS 13, *) {
-                          NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
-                        } else {
-                          NSApp.sendAction(Selector(("showPreferencesWindow:")), to: nil, from: nil)
-                        }
-                    }
-                    .font(.caption)
+                SettingsLink {
+                    Image(systemName: "gear")
+                        .resizable()
+                        .frame(width: 15, height: 15)
+                        .padding(4)
+                        .foregroundColor(isHovering ? .secondary : .primary)
+                        .background(isHovering ? .tertiary : .quinary)
                 }
+                .buttonStyle(PlainButtonStyle())
+                .background(.quinary)
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .onHover(perform: { hovering in
+                    isHovering =  hovering
+                })
             }
         }
     }

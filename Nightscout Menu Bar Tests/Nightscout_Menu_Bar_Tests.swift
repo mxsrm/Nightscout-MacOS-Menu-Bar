@@ -8,15 +8,8 @@
 import XCTest
 @testable import Nightscout_Menu_Bar
 
+@MainActor
 final class Nightscout_Menu_Bar_Tests: XCTestCase {
-
-    override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
-    }
-
-    override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
-    }
 
     func testExample() throws {
 /*
@@ -40,7 +33,7 @@ final class Nightscout_Menu_Bar_Tests: XCTestCase {
  
  */
         
-        for (index, keyValue) in tableConvVals.enumerated() {
+        for keyValue in tableConvVals {
             let mg:Int = keyValue.key;
             let expectedResult:Double = keyValue.value
             

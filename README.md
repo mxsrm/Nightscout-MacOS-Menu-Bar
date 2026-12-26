@@ -41,7 +41,7 @@ Problems can be reported in the app by clicking **Report an issue** in the main 
 Install it from the [Mac App Store](https://apps.apple.com/au/app/nightscout-menu-bar/id1639776072?mt=12).
 
 ## How to build
-There's nothing to it - just download or clone and run from Xcode.
+There's nothing to it - just download or clone and run from Xcode. Building from source requires macOS 27.3 or later.
 
 ## Release Process (App Store)
 This project uses an Xcode Cloud deployment pipeline that is triggered by pushes to the repository.

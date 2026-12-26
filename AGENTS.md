@@ -4,7 +4,7 @@ Own this codebase long-term: make practical, maintainable decisions.
 
 ## Project
 
-- Native macOS 13+ menu bar app (Swift 5, SwiftUI in AppKit, sandboxed) showing Nightscout glucose data. No third-party dependencies; keep it that way.
+- Native menu bar app for macOS 27.3+ (Swift 6, SwiftUI in AppKit, sandboxed) showing Nightscout glucose data. No third-party dependencies; keep it that way. Use current APIs without fallbacks for older macOS versions.
 - `NightscoutMenuBar/NightscoutMenuBar.swift` holds the app entry point, refresh cycle, networking and parsing; UI lives in `components/`.
 - The Xcode project lists files explicitly: add new Swift files to `project.pbxproj` and the right target.
 - Test with full Xcode: `xcodebuild test -project NightscoutMenuBar.xcodeproj -scheme "Nightscout Menu Bar" -destination 'platform=macOS'`. If Xcode is unavailable, say what was not verified.
@@ -15,7 +15,7 @@ Own this codebase long-term: make practical, maintainable decisions.
 - Server responses can be empty, partial or not JSON: never force-unwrap or trap on them.
 - Keep both units (mg/dL, mmol/L) and both menu bar styles (normal, legacy) working.
 - Never log access tokens or URLs and errors containing them.
-- Update UI and shared state on the main thread only.
+- App code is main-actor isolated by default; keep UI and shared state there.
 
 ## Code
 

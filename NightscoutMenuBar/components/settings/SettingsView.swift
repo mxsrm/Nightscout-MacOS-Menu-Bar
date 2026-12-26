@@ -54,9 +54,9 @@ struct SettingsView: View {
                 }
                 )
                 .disabled(settings.glIsEdit ? false : true)
-                .onChange(of: settings.glUrlTemp, perform: {newValue in
+                .onChange(of: settings.glUrlTemp) {
                     settings.glUrlTemp = removeNewlinesAndWhitespace(from: settings.glUrlTemp)
-                })
+                }
                 .onAppear {
                     settings.glUrl = normalizeSiteUrlInput(nightscoutUrl, defaultToHttpsPrefixWhenEmpty: false)
                     settings.glUrlTemp = settings.glUrl.isEmpty ? "https://" : settings.glUrl
@@ -100,9 +100,9 @@ struct SettingsView: View {
                     print("commit")
                 }
                 )
-                .onChange(of: settings.glTokenTemp, perform: {newValue in
+                .onChange(of: settings.glTokenTemp) {
                     settings.glTokenTemp = removeTokenFieldControlChars(from: settings.glTokenTemp)
-                })
+                }
                 .disabled(settings.glIsEditToken ? false : true)
                 .onAppear {
                     settings.glToken = accessToken
@@ -141,9 +141,9 @@ struct SettingsView: View {
                 Text("mg/dL").tag("mgdl")
                 Text("mmol/L").tag("mmol")
             }
-            .onChange(of: bgUnits, perform: { _ in
+            .onChange(of: bgUnits) {
                 getEntries()
-            })
+            }
             .pickerStyle(.segmented)
             .frame(width: 300)
             
@@ -151,9 +151,9 @@ struct SettingsView: View {
                 Text("Off").tag(false)
                 Text("On").tag(true)
             }
-            .onChange(of: graphEnabled, perform: { _ in
+            .onChange(of: graphEnabled) {
                 getEntries()
-            })
+            }
             .pickerStyle(.segmented)
             .frame(width: 400)
             
@@ -168,29 +168,29 @@ struct SettingsView: View {
                 .toggleStyle(.checkbox)
                 Toggle("Show Loop data (IOB, COB, Pump info)", isOn:$showLoopData)
                     .toggleStyle(.checkbox)
-                    .onChange(of: showLoopData, perform: { _ in
+                    .onChange(of: showLoopData) {
                         getEntries()
-                    })
+                    }
                 Toggle("Show Nightscout icon in Menu Bar", isOn:$displayNSIcon)
                     .toggleStyle(.checkbox)
-                    .onChange(of: displayNSIcon, perform: { _ in
+                    .onChange(of: displayNSIcon) {
                         getEntries()
-                    })
+                    }
                 Toggle("Show IOB (Insulin on Board) in Menu Bar", isOn:$displayShowIOB)
                     .toggleStyle(.checkbox)
-                    .onChange(of: displayShowIOB, perform: { _ in
+                    .onChange(of: displayShowIOB) {
                         getEntries()
-                    })
+                    }
                 Toggle("Show BG difference from previous reading in Menu Bar", isOn:$displayShowBGDifference)
                     .toggleStyle(.checkbox)
-                    .onChange(of: displayShowBGDifference, perform: { _ in
+                    .onChange(of: displayShowBGDifference) {
                         getEntries()
-                    })
+                    }
                 Toggle("Show last update time in Menu Bar", isOn:$displayShowUpdateTime)
                     .toggleStyle(.checkbox)
-                    .onChange(of: displayShowUpdateTime, perform: { _ in
+                    .onChange(of: displayShowUpdateTime) {
                         getEntries()
-                    })
+                    }
                 Toggle("Warn when Menu Bar item is hidden by the OS", isOn:$showHiddenWarning)
                     .toggleStyle(.checkbox)
             }
@@ -198,9 +198,9 @@ struct SettingsView: View {
             Section (header: Text("Advanced Settings")) {
                 Toggle("Use Legacy style of menu item", isOn:$useLegacyStatusItem)
                     .toggleStyle(.checkbox)
-                    .onChange(of: useLegacyStatusItem, perform: { _ in
+                    .onChange(of: useLegacyStatusItem) {
                         reset()
-                    })
+                    }
                 HStack {
                     Text("Reset All Settings")
                     Button("Reset and relaunch app") {
@@ -333,11 +333,6 @@ struct SettingsView: View {
     }
 
     func configureLaunchAtLoginOnAppear() {
-        guard #available(macOS 13.0, *) else {
-            launchAtLoginEnabled = false
-            return
-        }
-
         if !launchAtLoginPreferenceInitialized {
             if let legacyPreference = legacyLaunchAtLoginPreference() {
                 launchAtLoginPreference = legacyPreference
@@ -353,19 +348,10 @@ struct SettingsView: View {
     }
 
     func refreshLaunchAtLoginState() {
-        if #available(macOS 13.0, *) {
-            launchAtLoginEnabled = SMAppService.mainApp.status == .enabled
-        } else {
-            launchAtLoginEnabled = false
-        }
+        launchAtLoginEnabled = SMAppService.mainApp.status == .enabled
     }
 
     func setLaunchAtLogin(enabled: Bool, persistPreference: Bool) {
-        guard #available(macOS 13.0, *) else {
-            launchAtLoginEnabled = false
-            return
-        }
-
         if persistPreference {
             launchAtLoginPreference = enabled
         }
@@ -421,10 +407,8 @@ struct SettingsView: View {
         displayNSIcon = true
         showHiddenWarning = true
         useLegacyStatusItem = false
-        if #available(macOS 13.0, *) {
-            try? SMAppService.mainApp.unregister()
-            launchAtLoginEnabled = false
-        }
+        try? SMAppService.mainApp.unregister()
+        launchAtLoginEnabled = false
         launchAtLoginPreference = false
         launchAtLoginPreferenceInitialized = true
         let task = Process()

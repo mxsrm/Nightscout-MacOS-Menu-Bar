@@ -18,11 +18,10 @@ private let otherinfo = OtherInfoModel()
 private let urlSession: URLSession = {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.requestCachePolicy = .reloadIgnoringLocalCacheData // never show a cached reading as current
+    configuration.timeoutIntervalForResource = 30 // fail before the next 60 s refresh replaces the request
     return URLSession(configuration: configuration)
 }()
-var screenIsLocked = false
-let notchAlertTimeIntervalInMinutes: TimeInterval = 15
-var lastNotchAlertTimestamp: TimeInterval = 0
+private var refreshTask: Task<Void, Never>?
 var dockIconManager = DockIconManager.shared
 
 @main
@@ -75,7 +74,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setupRefreshTimer() {
         let refreshInterval: TimeInterval = 60
-        let timer = Timer(timeInterval: refreshInterval, repeats: true) { _ in getEntries() }
+        let timer = Timer(timeInterval: refreshInterval, repeats: true) { _ in
+            MainActor.assumeIsolated { getEntries() } // runs on the main run loop
+        }
         // Add the timer in .common modes so it keeps firing while a modal panel
         // (e.g. the "hidden by the OS" alert) or menu tracking is active. A timer
         // scheduled only in .default mode is suspended during runModal(), which
@@ -86,13 +87,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 class NightscoutModel: ObservableObject {
-    private let menu = MainMenu()
     var statusItem: MenuBarWidgetProtocol
 
     init() {
         @AppStorage("useLegacyStatusItem") var useLegacyStatusItem = false
         self.statusItem = MenuBarWidgetFactory.makeStatusItem(type: useLegacyStatusItem ? .legacy : .normal)
-        startVisibilityChecks()
     }
 
     func updateDisplay(message: String ,extraMessage: String?) {
@@ -105,31 +104,6 @@ class NightscoutModel: ObservableObject {
         nsmodel.statusItem.emptyHistoryMenu(entries: [String]())
     }
 
-    private func startVisibilityChecks() {
-
-        let dnc = DistributedNotificationCenter.default()
-
-        dnc.addObserver(forName: .init("com.apple.screenIsLocked"),
-                                       object: nil, queue: .main) { _ in
-            print("Screen Locked")
-            screenIsLocked = true
-        }
-
-        dnc.addObserver(forName: .init("com.apple.screenIsUnlocked"),
-                                         object: nil, queue: .main) { _ in
-            print("Screen Unlocked")
-            screenIsLocked = false
-        }
-    }
-
-
-}
-
-extension NSScreen {
-    var hasTopNotchDesign: Bool {
-        guard #available(macOS 12, *) else { return false }
-        return safeAreaInsets.top != 0
-    }
 }
 
 func reset() {
@@ -163,12 +137,6 @@ private func makeEntry(time: Date, bgMgDouble: Double, direction: String, now: D
     return Entry(time: time, bgMg: bgMg, bgMmol: bgMmol, direction: direction)
 }
 
-func addRawEntry(rawEntry: String) {
-    if let newEntry = parseRawEntry(rawEntry: rawEntry, now: Date()) {
-        store.entries.insert(newEntry, at: 0)
-    }
-}
-
 private func parseRawEntry(rawEntry: String, now: Date) -> Entry? {
     let entryArr = rawEntry.components(separatedBy: "\t") as [String]
     if entryArr.count > 2 {
@@ -185,12 +153,6 @@ private func parseRawEntry(rawEntry: String, now: Date) -> Entry? {
     }
 
     return nil
-}
-
-private func addJSONEntry(apiEntry: NightscoutAPIEntry) {
-    if let newEntry = parseJSONEntry(apiEntry: apiEntry, now: Date()) {
-        store.entries.insert(newEntry, at: 0)
-    }
 }
 
 private func parseISO8601Date(_ string: String) -> Date? {
@@ -256,106 +218,87 @@ func destroyMenuItem() {
     nsmodel.statusItem.destroyStatusItem()
 }
 func getEntries() {
+    refreshTask?.cancel() // a slow old response must not overwrite a newer one
+    refreshTask = Task { await refresh() }
+}
+
+private nonisolated struct FetchError: LocalizedError {
+    let reason: String
+    var errorDescription: String? { reason }
+}
+
+private func fetch(path: String, query: [String] = []) async throws -> Data {
     @AppStorage("nightscoutUrl") var nightscoutUrl = ""
     @AppStorage("accessToken") var accessToken = ""
+
+    let query = accessToken.isEmpty ? query : query + ["token=" + accessToken]
+    let suffix = query.isEmpty ? "" : "?" + query.joined(separator: "&")
+    guard let url = URL(string: nightscoutUrl + path + suffix) else {
+        throw FetchError(reason: "create URL failed")
+    }
+
+    let (data, response) = try await urlSession.data(from: url)
+    guard let response = response as? HTTPURLResponse else {
+        throw FetchError(reason: "not a valid HTTP response")
+    }
+    guard response.statusCode == 200 else {
+        throw FetchError(reason: "response code was " + String(response.statusCode))
+    }
+    return data
+}
+
+private func refresh() async {
+    @AppStorage("nightscoutUrl") var nightscoutUrl = ""
     @AppStorage("showLoopData") var showLoopData = false
 
     if (store.entries.isEmpty) {
-        nsmodel.updateDisplay(message: "[loading]",extraMessage: "Getting initial entries...")
+        nsmodel.updateDisplay(message: "[loading]", extraMessage: "Getting initial entries...")
     }
     if (nightscoutUrl == "") {
         handleNetworkFail(reason: "Add your Nightscout URL in Preferences")
         return
     }
 
-    var fullNightscoutUrl = ""
-
-    if (accessToken != "") {
-        fullNightscoutUrl = nightscoutUrl + "/api/v1/entries?count=60&token=" + accessToken
-    } else {
-        fullNightscoutUrl = nightscoutUrl + "/api/v1/entries?count=60"
-    }
-
-    if(helpers().isNetworkAvailable() != true) {
-        handleNetworkFail(reason: "No network")
+    do {
+        let data = try await fetch(path: "/api/v1/entries", query: ["count=60"])
+        guard !Task.isCancelled else { return }
+        populateEntries(from: data)
+        if (store.entries.isEmpty) {
+            throw FetchError(reason: "no valid data")
+        }
+    } catch {
+        guard !Task.isCancelled else { return }
+        handleNetworkFail(reason: error.localizedDescription)
         return
     }
-    if (isValidURL(url: fullNightscoutUrl) == false) {
-        print("isValidUrl failed")
-        handleNetworkFail(reason: "isValidUrl failed")
-        return
-    }
+    nsmodel.statusItem.populateHistoryMenu(store: store)
+    refreshDisplay()
 
-    guard let url = URL(string: fullNightscoutUrl) else {
-        handleNetworkFail(reason: "create URL failed")
-        return
-
-    }
-    let urlRequest = URLRequest(url: url)
-
-    let dataTask = urlSession.dataTask(with: urlRequest) { (data, response, error) in
-        if let error = error {
-            DispatchQueue.main.async {
-                handleNetworkFail(reason: error.localizedDescription)
-            }
-            return
+    guard showLoopData else { return }
+    var properties: [String: Any] = [:] // stays empty on failure to clear old values rather than show them as current
+    do {
+        let data = try await fetch(path: "/api/v2/properties")
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw FetchError(reason: "properties response was not a JSON object")
         }
-        guard let response = response as? HTTPURLResponse else {
-            DispatchQueue.main.async {
-                handleNetworkFail(reason: "not a valid HTTP response")
-            }
-            return
-
-        }
-        if response.statusCode == 200 {
-            guard let data = data else {
-                DispatchQueue.main.async {
-                    handleNetworkFail(reason: "no data in response")
-                }
-                return
-            }
-            DispatchQueue.main.async {
-                populateEntries(from: data)
-                if (store.entries.isEmpty) {
-                    handleNetworkFail(reason: "no valid data")
-                    return
-                }
-                nsmodel.statusItem.populateHistoryMenu(store: store)
-                if (showLoopData == true) {
-                    getProperties()
-                }
-                refreshDisplay()
-            }
-        } else {
-            DispatchQueue.main.async {
-                handleNetworkFail(reason: "response code was " + String(response.statusCode))
-            }
-        }
+        properties = json
+    } catch {
+        print("Network error getting other info: " + error.localizedDescription)
     }
-    dataTask.resume()
-
-    func handleNetworkFail(reason: String) {
-        print("Network error source: " + reason)
-        if (store.entries.isEmpty || isStaleEntry(entry: store.entries[0], staleThresholdMin: 15)) {
-            nsmodel.emptyHistoryMenu()
-            nsmodel.updateDisplay(message: "[network]", extraMessage: reason)
-        } else {
-            nsmodel.statusItem.populateHistoryMenu(store: store)
-            nsmodel.updateDisplay(message: bgValueFormatted(entry: store.entries[0]) + "!", extraMessage: "Temporary network failure")
-        }
-
-    }
-
-    func isValidURL(url: String) -> Bool {
-        let urlToVal: NSURL? = NSURL(string: url)
-
-        if urlToVal != nil {
-            return true
-        }
-        return false
-    }
+    guard !Task.isCancelled else { return }
+    parseExtraInfo(properties: properties)
 }
 
+private func handleNetworkFail(reason: String) {
+    print("Network error source: " + reason)
+    if (store.entries.isEmpty || isStaleEntry(entry: store.entries[0], staleThresholdMin: 15)) {
+        nsmodel.emptyHistoryMenu()
+        nsmodel.updateDisplay(message: "[network]", extraMessage: reason)
+    } else {
+        nsmodel.statusItem.populateHistoryMenu(store: store)
+        nsmodel.updateDisplay(message: bgValueFormatted(entry: store.entries[0]) + "!", extraMessage: "Temporary network failure")
+    }
+}
 
 private func refreshDisplay() {
     @AppStorage("showLoopData") var showLoopData = false
@@ -430,85 +373,6 @@ func pumpDataIndicator(pumpAgo: String) -> String {
         return "☇"
     }
     return ""
-}
-
-func getProperties() {
-    @AppStorage("nightscoutUrl") var nightscoutUrl = ""
-    @AppStorage("accessToken") var accessToken = ""
-
-    var fullNightscoutUrl = ""
-
-    if (accessToken != "") {
-        fullNightscoutUrl = nightscoutUrl + "/api/v2/properties?token=" + accessToken
-    } else {
-        fullNightscoutUrl = nightscoutUrl + "/api/v2/properties"
-    }
-
-    if (isValidURL(url: fullNightscoutUrl) == false) {
-        handleNetworkFail(reason: "isValidUrl failed")
-        return
-    }
-    guard let url = URL(string: fullNightscoutUrl) else {
-        handleNetworkFail(reason: "create URL failed")
-        return
-
-    }
-
-    let urlRequest = URLRequest(url: url)
-
-    let dataTask = urlSession.dataTask(with: urlRequest) { (data, response, error) in
-        if let error = error {
-            DispatchQueue.main.async {
-                handleNetworkFail(reason: error.localizedDescription)
-            }
-            return
-        }
-        guard let response = response as? HTTPURLResponse else {
-            DispatchQueue.main.async {
-                handleNetworkFail(reason: "not a valid HTTP response")
-            }
-            return
-
-        }
-
-        if response.statusCode == 200 {
-            guard let data = data else {
-                DispatchQueue.main.async {
-                    handleNetworkFail(reason: "no data in response")
-                }
-                return
-            }
-            DispatchQueue.main.async {
-                // A 200 response can still carry a non-JSON body (captive portal,
-                // proxy/HTML error page), so decode defensively instead of force-trying.
-                guard let parsed = try? JSONSerialization.jsonObject(with: data, options: .allowFragments),
-                      let json = parsed as? [String: Any] else {
-                    handleNetworkFail(reason: "properties response was not valid JSON")
-                    return
-                }
-                parseExtraInfo(properties: json)
-            }
-        } else {
-            DispatchQueue.main.async {
-                handleNetworkFail(reason: "response code was " + String(response.statusCode))
-            }
-        }
-    }
-    dataTask.resume()
-
-    func handleNetworkFail(reason: String) {
-        print("Network error getting other info: " + reason)
-        parseExtraInfo(properties: [:]) // clear old values rather than show them as current
-    }
-
-    func isValidURL(url: String) -> Bool {
-        let urlToVal: NSURL? = NSURL(string: url)
-
-        if urlToVal != nil {
-            return true
-        }
-        return false
-    }
 }
 
 func parseExtraInfo(properties: [String: Any]) {

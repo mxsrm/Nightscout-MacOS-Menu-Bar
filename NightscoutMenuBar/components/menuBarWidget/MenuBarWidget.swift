@@ -125,15 +125,13 @@ class MenuBarWidget: ObservableObject, MenuBarWidgetProtocol {
         NotificationCenter.default.addObserver(
             forName: NSWindow.didChangeOcclusionStateNotification,
             object: statusItem.button!.window,
-            queue: nil
+            queue: .main
         ) { [weak self] _ in
-            guard let strongSelf = self else {
-                return
-            }
-
-            // Debounce the function call with a 0.5-second delay
-            strongSelf.debouncer.debounce(delay: 0.5) {
-                strongSelf.checkVisibility()
+            MainActor.assumeIsolated {
+                // Debounce the function call with a 0.5-second delay
+                self?.debouncer.debounce(delay: 0.5) {
+                    self?.checkVisibility()
+                }
             }
         }
     }
