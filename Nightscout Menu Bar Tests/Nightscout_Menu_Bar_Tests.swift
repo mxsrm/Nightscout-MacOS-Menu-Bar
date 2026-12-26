@@ -85,4 +85,33 @@ final class Nightscout_Menu_Bar_Tests: XCTestCase {
                 XCTAssertEqual(entries[0].direction, "Flat")
         }
 
+    func testParseEntriesSkipsMalformedRawEntries() {
+        let now = Date()
+        let milliseconds = now.timeIntervalSince1970 * 1000
+        let payload = "\"\"\t\t120\t\"Flat\"\n\"\"\t\(milliseconds)\tNaN\t\"Flat\"\n\"\"\t\(milliseconds)\t110\t\"Flat\""
+
+        XCTAssertEqual(parseEntries(from: Data(payload.utf8), now: now).map(\.bgMg), [110])
+    }
+
+    func testParseEntriesSupportsFractionalDateStrings() {
+        let now = Date(timeIntervalSince1970: 1703019061) // 2023-12-19T20:51:01Z
+        let payload = #"[{"sgv": 160, "dateString": "2023-12-19T20:51:01.000Z"}]"#
+
+        XCTAssertEqual(parseEntries(from: Data(payload.utf8), now: now).first?.time, now)
+    }
+
+    func testPumpDataIndicator() {
+        let expected = ["": "", "5m ago": "", "6m ago": "⚠", "21m ago": "☇", "1h ago": "☇", "2d ago": "☇"]
+        for (pumpAgo, indicator) in expected {
+            XCTAssertEqual(pumpDataIndicator(pumpAgo: pumpAgo), indicator, pumpAgo)
+        }
+    }
+
+    func testDisplayValue() {
+        XCTAssertEqual(displayValue(["display": "1.35"]), "1.35")
+        XCTAssertEqual(displayValue(["display": 1.5]), "1.5")
+        XCTAssertEqual(displayValue(["display": 2]), "2")
+        XCTAssertEqual(displayValue(nil), "")
+    }
+
 }

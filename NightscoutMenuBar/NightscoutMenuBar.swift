@@ -15,6 +15,11 @@ import AppKit
 private let store = EntriesStore()
 let nsmodel = NightscoutModel()
 private let otherinfo = OtherInfoModel()
+private let urlSession: URLSession = {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.requestCachePolicy = .reloadIgnoringLocalCacheData // never show a cached reading as current
+    return URLSession(configuration: configuration)
+}()
 var screenIsLocked = false
 let notchAlertTimeIntervalInMinutes: TimeInterval = 15
 var lastNotchAlertTimestamp: TimeInterval = 0
@@ -151,7 +156,9 @@ private func makeEntry(time: Date, bgMgDouble: Double, direction: String, now: D
         return nil
     }
 
-    let bgMg = Int(round(bgMgDouble))
+    guard let bgMg = Int(exactly: bgMgDouble.rounded()) else { // nil for NaN/infinity
+        return nil
+    }
     let bgMmol = helpers().convertbgMgToMmol(bgMg: bgMg)
     return Entry(time: time, bgMg: bgMg, bgMmol: bgMmol, direction: direction)
 }
@@ -165,7 +172,7 @@ func addRawEntry(rawEntry: String) {
 private func parseRawEntry(rawEntry: String, now: Date) -> Entry? {
     let entryArr = rawEntry.components(separatedBy: "\t") as [String]
     if entryArr.count > 2 {
-        if let epochTimeMilliseconds = Double(entryArr[1].split(separator: ".")[0]),
+        if let epochTimeMilliseconds = Double(entryArr[1]),
            let bgMgDouble = Double(entryArr[2]) {
             let epochTimeSeconds = epochTimeMilliseconds / 1000.0
             let time = Date(timeIntervalSince1970: epochTimeSeconds)
@@ -186,6 +193,15 @@ private func addJSONEntry(apiEntry: NightscoutAPIEntry) {
     }
 }
 
+private func parseISO8601Date(_ string: String) -> Date? {
+    let formatter = ISO8601DateFormatter()
+    if let date = formatter.date(from: string) {
+        return date
+    }
+    formatter.formatOptions.insert(.withFractionalSeconds) // rejects dates without fractions, so try both
+    return formatter.date(from: string)
+}
+
 private func parseJSONEntry(apiEntry: NightscoutAPIEntry, now: Date) -> Entry? {
     guard let bgMgDouble = apiEntry.sgv else {
         return nil
@@ -195,7 +211,7 @@ private func parseJSONEntry(apiEntry: NightscoutAPIEntry, now: Date) -> Entry? {
     if let epochTimeMilliseconds = apiEntry.date {
         time = Date(timeIntervalSince1970: epochTimeMilliseconds / 1000.0)
     } else if let dateString = apiEntry.dateString,
-              let parsedDate = ISO8601DateFormatter().date(from: dateString) {
+              let parsedDate = parseISO8601Date(dateString) {
         time = parsedDate
     } else {
         print("Error: Missing valid timestamp in API entry")
@@ -275,24 +291,27 @@ func getEntries() {
         return
 
     }
-    print("fullNightscoutUrl " + fullNightscoutUrl)
-
-
     let urlRequest = URLRequest(url: url)
 
-    let dataTask = URLSession(configuration: .ephemeral).dataTask(with: urlRequest) { (data, response, error) in
+    let dataTask = urlSession.dataTask(with: urlRequest) { (data, response, error) in
         if let error = error {
-            print("Request error: ", error)
+            DispatchQueue.main.async {
+                handleNetworkFail(reason: error.localizedDescription)
+            }
             return
         }
         guard let response = response as? HTTPURLResponse else {
-            handleNetworkFail(reason: "not a valid HTTP response")
+            DispatchQueue.main.async {
+                handleNetworkFail(reason: "not a valid HTTP response")
+            }
             return
 
         }
         if response.statusCode == 200 {
             guard let data = data else {
-                handleNetworkFail(reason: "no data in response")
+                DispatchQueue.main.async {
+                    handleNetworkFail(reason: "no data in response")
+                }
                 return
             }
             DispatchQueue.main.async {
@@ -305,17 +324,7 @@ func getEntries() {
                 if (showLoopData == true) {
                     getProperties()
                 }
-
-                if (isStaleEntry(entry: store.entries[0], staleThresholdMin: 15)) {
-                    nsmodel.updateDisplay(message: "???",extraMessage: "No recent readings from CGM")
-                } else {
-
-                    if (showLoopData == true && pumpDataIndicator() != "") {
-                        nsmodel.updateDisplay(message: pumpDataIndicator() + " " + bgValueFormatted(entry: store.entries[0]), extraMessage: "No recent data from Pump")
-                    } else {
-                        nsmodel.updateDisplay(message: bgValueFormatted(entry: store.entries[0]), extraMessage: nil)
-                    }
-                }
+                refreshDisplay()
             }
         } else {
             DispatchQueue.main.async {
@@ -348,14 +357,29 @@ func getEntries() {
 }
 
 
-func pumpDataIndicator() -> String {
-    let pumpAgo = otherinfo.pumpAgo
+private func refreshDisplay() {
+    @AppStorage("showLoopData") var showLoopData = false
+
+    guard let latest = store.entries.first else { return }
+    if (isStaleEntry(entry: latest, staleThresholdMin: 15)) {
+        nsmodel.updateDisplay(message: "???", extraMessage: "No recent readings from CGM")
+        return
+    }
+
+    let pumpIndicator = showLoopData ? pumpDataIndicator(pumpAgo: otherinfo.pumpAgo) : ""
+    if (pumpIndicator != "") {
+        nsmodel.updateDisplay(message: pumpIndicator + " " + bgValueFormatted(entry: latest), extraMessage: "No recent data from Pump")
+    } else {
+        nsmodel.updateDisplay(message: bgValueFormatted(entry: latest), extraMessage: nil)
+    }
+}
+
+func pumpDataIndicator(pumpAgo: String) -> String {
     let pumpAgoRange = NSRange(
         pumpAgo.startIndex..<pumpAgo.endIndex,
         in: pumpAgo
     )
 
-    print(pumpAgo)
     // Create A NSRegularExpression
     let capturePattern =
         #"(?<val>\d+)"# +
@@ -394,15 +418,15 @@ func pumpDataIndicator() -> String {
 
     let pumpAgoVal = Int(captures["val"] ?? "0") ?? 0
     if (captures["unit"] == "m" && pumpAgoVal > 0) {
-        if (pumpAgoVal > 5) {
-            return "⚠"
-        }
-
         if (pumpAgoVal > 20) {
             return "☇"
         }
+
+        if (pumpAgoVal > 5) {
+            return "⚠"
+        }
     }
-    if (captures["unit"] == "h") {
+    if (captures["unit"] == "h" || captures["unit"] == "d") {
         return "☇"
     }
     return ""
@@ -432,20 +456,26 @@ func getProperties() {
 
     let urlRequest = URLRequest(url: url)
 
-    let dataTask = URLSession(configuration: .ephemeral).dataTask(with: urlRequest) { (data, response, error) in
+    let dataTask = urlSession.dataTask(with: urlRequest) { (data, response, error) in
         if let error = error {
-            print("Request error: ", error)
+            DispatchQueue.main.async {
+                handleNetworkFail(reason: error.localizedDescription)
+            }
             return
         }
         guard let response = response as? HTTPURLResponse else {
-            handleNetworkFail(reason: "not a valid HTTP response")
+            DispatchQueue.main.async {
+                handleNetworkFail(reason: "not a valid HTTP response")
+            }
             return
 
         }
 
         if response.statusCode == 200 {
             guard let data = data else {
-                handleNetworkFail(reason: "no data in response")
+                DispatchQueue.main.async {
+                    handleNetworkFail(reason: "no data in response")
+                }
                 return
             }
             DispatchQueue.main.async {
@@ -453,7 +483,7 @@ func getProperties() {
                 // proxy/HTML error page), so decode defensively instead of force-trying.
                 guard let parsed = try? JSONSerialization.jsonObject(with: data, options: .allowFragments),
                       let json = parsed as? [String: Any] else {
-                    print("Error: properties response was not valid JSON")
+                    handleNetworkFail(reason: "properties response was not valid JSON")
                     return
                 }
                 parseExtraInfo(properties: json)
@@ -468,7 +498,7 @@ func getProperties() {
 
     func handleNetworkFail(reason: String) {
         print("Network error getting other info: " + reason)
-
+        parseExtraInfo(properties: [:]) // clear old values rather than show them as current
     }
 
     func isValidURL(url: String) -> Bool {
@@ -482,91 +512,22 @@ func getProperties() {
 }
 
 func parseExtraInfo(properties: [String: Any]) {
-    //get IOB
-    if let iob = properties["iob"] as? [String: Any] {
-        if let iobDisplay = iob["display"] as? Int {
-            otherinfo.loopIob = String(iobDisplay)
-        } else if let iobDisplay = iob["display"] as? Double {
-            otherinfo.loopIob = String(iobDisplay)
-        } else if let iobDisplay = iob["display"] as? String {
-            otherinfo.loopIob = iobDisplay
-        } else {
-            print("iob not found")
-        }
-    } else {
-        print("iob not found")
-    }
+    let pumpData = (properties["pump"] as? [String: Any])?["data"] as? [String: Any]
 
-    //get COB
-    if let cob = properties["cob"] as? [String: Any] {
-        if let cobDisplay = cob["display"] as? Int {
-            otherinfo.loopCob = String(cobDisplay)
-        } else if let cobDisplay = cob["display"] as? Double {
-            otherinfo.loopCob = String(cobDisplay)
-        } else if let cobDisplay = cob["display"] as? String {
-            otherinfo.loopCob = cobDisplay
-        } else {
-            print("cob not found")
-        }
-    } else {
-        print("cob not found")
-    }
+    // Missing values become empty so an old IOB or pump status is never shown as current.
+    otherinfo.loopIob = displayValue(properties["iob"])
+    otherinfo.loopCob = displayValue(properties["cob"])
+    otherinfo.pumpAgo = displayValue(pumpData?["clock"])
+    otherinfo.pumpBatt = displayValue(pumpData?["battery"])
+    otherinfo.pumpReservoir = displayValue(pumpData?["reservoir"])
 
-    //get Pump Info
-    if let pump = properties["pump"] as? [String: Any] {
-
-        //get device stats
-        if let pumpData = pump["data"] as? [String: Any] {
-            //clock
-            if let pumpDataClock = pumpData["clock"] as? [String: Any] {
-                if let pumpDataClockDisplay = pumpDataClock["display"] as? String {
-                    otherinfo.pumpAgo = pumpDataClockDisplay
-                }
-                else {
-                    print("pump clock not found")
-                }
-            }                 else {
-                print("pump clock not found")
-            }
-            //battery
-            if let pumpDataBattery = pumpData["battery"] as? [String: Any] {
-                if let pumpDataBatteryDisplay = pumpDataBattery["display"] as? String {
-                    otherinfo.pumpBatt = pumpDataBatteryDisplay
-                } else {
-                    print("pump batt not found")
-                }
-            } else {
-                print("pump batt not found")
-            }
-            //reservoir
-            if let pumpDataReservoir = pumpData["reservoir"] as? [String: Any] {
-                if let pumpDataReservoirDisplay = pumpDataReservoir["display"] as? String {
-                    otherinfo.pumpReservoir = pumpDataReservoirDisplay
-                } else {
-                    print("pump res not found")
-                }
-            } else {
-                print("pump res not found")
-            }
-        } else {
-            print("pump details not found")
-        }
-
-        //get loop stats
-//        if let pumpLoop = pump["loop"] as? [String: Any] {
-//            if let pumpLoopPredicted = pumpLoop["predicted"] as? [String: Any] {
-//                if let pumpLoopPredictedValues = pumpLoopPredicted["values"] as? NSArray {
-//                    otherinfo.loopPredictions = pumpLoopPredictedValues
-//                }
-//            }
-//        }
-    } else {
-        print("pump not found")
-    }
-    if (otherinfo.loopIob.isEmpty || otherinfo.loopCob.isEmpty || otherinfo.pumpAgo.isEmpty || otherinfo.pumpBatt.isEmpty || otherinfo.pumpReservoir.isEmpty) {
-        print("Unable to get all loop properties")
-    }
     nsmodel.statusItem.updateOtherInfo(otherinfo: otherinfo)
+    refreshDisplay()
+}
+
+func displayValue(_ property: Any?) -> String {
+    let display = (property as? [String: Any])?["display"]
+    return display as? String ?? (display as? NSNumber)?.stringValue ?? ""
 }
 
 func bgValueFormatted(entry: Entry? = nil) -> String {
@@ -576,37 +537,8 @@ func bgValueFormatted(entry: Entry? = nil) -> String {
     @AppStorage("displayShowBGDifference") var displayShowBGDifference = false
     @AppStorage("displayShowIOB") var displayShowIOB = false
     
-    var bgVal = ""
-    
-    if (userPrefBg == "mmol") {
-        bgVal += String(entry!.bgMmol)
-    } else {
-        bgVal += String(entry!.bgMg)
-    }
-    switch entry!.direction {
-    case "":
-        bgVal += ""
-    case "NONE":
-        bgVal += " →"
-    case "Flat":
-        bgVal += " →"
-    case "FortyFiveDown":
-        bgVal += " ➘"
-    case "FortyFiveUp":
-        bgVal += " ➚"
-    case "SingleUp":
-        bgVal += " ↑"
-    case "DoubleUp":
-        bgVal += " ↑↑"
-    case "SingleDown":
-        bgVal += " ↓"
-    case "DoubleDown":
-        bgVal += " ↓↓"
-    default:
-        bgVal += " *"
-        print("Unknown direction: " + entry!.direction)
-    }
-    
+    var bgVal = bgValueFormattedHistory(entry: entry)
+
     // Only show a difference when we have at least two entries to compare.
     // After waking from sleep or a CGM gap the response can contain a single
     // in-window entry, in which case there is no prior reading to diff against.
