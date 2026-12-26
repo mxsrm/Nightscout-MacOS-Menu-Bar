@@ -7,7 +7,7 @@ Own this codebase long-term: make practical, maintainable decisions.
 - Native menu bar app for macOS 27.3+ (Swift 6, SwiftUI in AppKit, sandboxed) showing Nightscout glucose data. No third-party dependencies; keep it that way. Use current APIs without fallbacks for older macOS versions.
 - `NightscoutMenuBar/NightscoutMenuBar.swift` holds the app entry point, refresh cycle, networking and parsing; UI lives in `components/`.
 - The Xcode project lists files explicitly: add new Swift files to `project.pbxproj` and the right target.
-- Test with full Xcode: `xcodebuild test -project NightscoutMenuBar.xcodeproj -scheme "Nightscout Menu Bar" -destination 'platform=macOS'`. If Xcode is unavailable, say what was not verified.
+- Before committing Swift changes, run `just test`. Run `just install` only when asked: it replaces and restarts the installed app. If Xcode is unavailable, say what was not verified.
 
 ## Health data and privacy
 
@@ -29,7 +29,7 @@ Own this codebase long-term: make practical, maintainable decisions.
 
 ## Commits and PR titles
 
-- Use Conventional Commits 1.0.0: `type(scope): description`, scope optional but preferably a component (`menu`, `widget`, `chart`, `settings`). Older history predates this.
+- Use Conventional Commits 1.0.0: `type(scope): description`, scope optional but preferably a component (`menu`, `widget`, `chart`, `settings`, `release`). Older history predates this.
 - Types: `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style`, `test`.
 - Start with a lowercase imperative verb, keep name capitalization (Nightscout, GitHub) and omit the final period.
 - Never bypass or disable hooks (including `--no-verify`); fix rejected messages.
@@ -39,11 +39,16 @@ Own this codebase long-term: make practical, maintainable decisions.
 - Add one `Assisted-by: AGENT_NAME:MODEL_VERSION` trailer to commits (including amendments) and PR descriptions, never `Co-Authored-By` or `Signed-off-by`. Use the exact session or user-supplied model version and variant; omit unknowns.
 - In issue and PR comments, attribute authorship on one trailing line.
 
-## Pushing, PRs and versions
+## Pushing and PRs
 
 - Push only when asked, using `git pushall` (pushes the current branch to every remote). Report any failed remote.
-- The app is built and installed locally only. When asked to bump `MARKETING_VERSION`, also increment `CURRENT_PROJECT_VERSION`.
 - Never rewrite history unless asked; update PRs with new commits.
 - PR descriptions: only what and why, under 1000 characters; no task/file lists or headings except `BREAKING`. End with references (`Fixes: <url>`).
 - Reference issues and PRs by full URL.
 - Keep PR titles and descriptions current when pushing.
+
+## Releases
+
+- The app is built and installed locally only; GitHub releases carry notes, not binaries.
+- Release only when asked: `just release <major|minor|patch>` commits, tags, pushes and publishes a GitHub release. Preview with `just release-preview <level>`.
+- Never edit `CHANGELOG.md` or bump the version by hand; the release does both.

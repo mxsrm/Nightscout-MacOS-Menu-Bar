@@ -35,17 +35,13 @@ I do this because I'm a type 1 diabetic myself (and use a Mac). I'm not doing it
 Problems can be reported in the app by clicking **Report an issue** in the main menu.
 
 ## How to build and install
-You need macOS 27.3 or later and Xcode. Clone the repository, then run these from its folder:
+You need macOS 27.3 or later, Xcode and [just](https://just.systems). Clone the repository, then run this from its folder:
 
 ```bash
-xcodebuild -project NightscoutMenuBar.xcodeproj -scheme "Nightscout Menu Bar" -configuration Release -destination 'generic/platform=macOS' -derivedDataPath build
+just install
 ```
 
-```bash
-ditto "build/Build/Products/Release/Nightscout Menu Bar.app" "/Applications/Nightscout Menu Bar.app"
-```
-
-Quit the app before updating it. The build is signed for your own Mac only, so macOS may ask you to allow access to your existing settings after an update.
+This builds the app, replaces the copy in your Applications folder and starts it. The build is signed for your own Mac only, so macOS may ask you to allow access to your existing settings after an update.
 
 ## how to use a crash report
 ```

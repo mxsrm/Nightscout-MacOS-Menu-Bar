@@ -1,0 +1,27 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [4.0] - 2026-12-26
+
+### 🐛 Bug Fixes
+
+- *(widget)* Remove legacy item when switching styles
+- *(settings)* Reset all display settings and stop logging the token
+- Stop showing old or failed data as current
+
+### 🚜 Refactor
+
+- [**breaking**] Require macOS 27.3 and adopt Swift 6
+
+### 📚 Documentation
+
+- Add agent instructions
+
+### 🔨 Build
+
+- Drop App Store distribution and sign locally
+- *(release)* Add justfile and release script
