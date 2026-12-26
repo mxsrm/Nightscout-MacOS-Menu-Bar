@@ -94,7 +94,7 @@ final class Nightscout_Menu_Bar_Tests: XCTestCase {
     }
 
     func testPumpDataIndicator() {
-        let expected = ["": "", "5m ago": "", "6m ago": "⚠", "21m ago": "☇", "1h ago": "☇", "2d ago": "☇"]
+        let expected = ["": "", "10m ago": "", "11m ago": "⚠", "20m ago": "⚠", "21m ago": "☇", "1h ago": "☇", "2d ago": "☇"]
         for (pumpAgo, indicator) in expected {
             XCTAssertEqual(pumpDataIndicator(pumpAgo: pumpAgo), indicator, pumpAgo)
         }

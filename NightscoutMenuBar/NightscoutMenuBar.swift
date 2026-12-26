@@ -365,7 +365,7 @@ func pumpDataIndicator(pumpAgo: String) -> String {
             return "☇"
         }
 
-        if (pumpAgoVal > 5) {
+        if (pumpAgoVal > 10) {
             return "⚠"
         }
     }
