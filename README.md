@@ -9,7 +9,7 @@ This app was built in the same spirit as the previous two great solutions to sho
 * [mddub/nightscout-osx-menubar - GitHub](https://github.com/mddub/nightscout-osx-menubar)
 * [Nightscout Menu Bar - GitHub](https://github.com/mpangburn/NightscoutMenuBar)
 
-This solution is 100% native (no Python or external dependancies), and adds a few extra features/info.
+This solution is 100% native (no Python or external dependencies), and adds a few extra features/info.
 
 [![main app screenshot](/assets/screenshot_opened_small.png)](/assets/screenshot_opened.png)
 
@@ -18,7 +18,7 @@ This solution is 100% native (no Python or external dependancies), and adds a fe
 * Get some additional details for those of you also looping, such as IOB, COB and pump stats.
 * Show a mini version of the graph (including predictions) when you click on the widget
 * Access your recent BG history
-* Indicate to you when the data is stale (due to readings not being in Nightscout
+* Indicate to you when the data is stale (due to readings not being in Nightscout)
 * Option to start automatically on login
 
 ## Planned Features
@@ -38,7 +38,7 @@ I do this because I'm a type 1 diabetic myself (and use a Mac). I'm not doing it
 Problems can be reported in the app by clicking **Report an issue** in the main menu.
 
 ## How to install
-There is not currently an installable package, but there will be soon!
+Install it from the [Mac App Store](https://apps.apple.com/au/app/nightscout-menu-bar/id1639776072?mt=12).
 
 ## How to build
 There's nothing to it - just download or clone and run from Xcode.
