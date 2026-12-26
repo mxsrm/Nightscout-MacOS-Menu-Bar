@@ -391,7 +391,12 @@ func parseExtraInfo(properties: [String: Any]) {
 
 func displayValue(_ property: Any?) -> String {
     let display = (property as? [String: Any])?["display"]
-    return display as? String ?? (display as? NSNumber)?.stringValue ?? ""
+    if let number = (display as? NSNumber)?.doubleValue {
+        let format = FloatingPointFormatStyle<Double>(locale: Locale(identifier: "en_US_POSIX")) // decimal point, like Nightscout
+        let rounded = (number * 100).rounded() / 100 + 0 // adding 0 turns -0 into 0
+        return rounded.formatted(format.precision(.fractionLength(0...2)).grouping(.never))
+    }
+    return display as? String ?? ""
 }
 
 func bgValueFormatted(entry: Entry? = nil) -> String {
