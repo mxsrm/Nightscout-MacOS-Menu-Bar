@@ -15,6 +15,14 @@ struct Entry: Identifiable {
     var bgMmol: Double
     var direction: String
 
+    // Nightscout uses these values for readings outside the sensor's range.
+    var limit: String? {
+        switch bgMg {
+        case 39: "LOW"
+        case 401: "HIGH"
+        default: nil
+        }
+    }
 }
 
 final class EntriesStore: ObservableObject {

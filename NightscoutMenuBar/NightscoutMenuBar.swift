@@ -117,20 +117,14 @@ func reset() {
 //Example
 //"2023-12-19T20:51:01.000Z"    1703019061045.407    160    "FortyFiveDown"    "loop://Dexcom/G6/21.0"
 
-private struct NightscoutAPIEntry: Decodable {
-    let date: Double?
-    let dateString: String?
-    let sgv: Double?
-    let direction: String?
-}
-
 private func makeEntry(time: Date, bgMgDouble: Double, direction: String, now: Date) -> Entry? {
     let oneHourAgo = now.addingTimeInterval(-3600)
-    guard time >= oneHourAgo else {
+    let latestAllowed = now.addingTimeInterval(300) // tolerate slightly different clocks
+    guard time >= oneHourAgo, time <= latestAllowed else {
         return nil
     }
 
-    guard let bgMg = Int(exactly: bgMgDouble.rounded()) else { // nil for NaN/infinity
+    guard let bgMg = Int(exactly: bgMgDouble.rounded()), bgMg >= 39 else { // lower values are sensor error codes
         return nil
     }
     let bgMmol = helpers().convertbgMgToMmol(bgMg: bgMg)
@@ -164,15 +158,19 @@ private func parseISO8601Date(_ string: String) -> Date? {
     return formatter.date(from: string)
 }
 
-private func parseJSONEntry(apiEntry: NightscoutAPIEntry, now: Date) -> Entry? {
-    guard let bgMgDouble = apiEntry.sgv else {
+private func number(_ value: Any?) -> Double? {
+    (value as? NSNumber)?.doubleValue ?? (value as? String).flatMap(Double.init)
+}
+
+private func parseJSONEntry(_ entry: [String: Any], now: Date) -> Entry? {
+    guard let bgMgDouble = number(entry["sgv"]) else {
         return nil
     }
 
     let time: Date
-    if let epochTimeMilliseconds = apiEntry.date {
+    if let epochTimeMilliseconds = number(entry["date"]) {
         time = Date(timeIntervalSince1970: epochTimeMilliseconds / 1000.0)
-    } else if let dateString = apiEntry.dateString,
+    } else if let dateString = entry["dateString"] as? String,
               let parsedDate = parseISO8601Date(dateString) {
         time = parsedDate
     } else {
@@ -180,19 +178,14 @@ private func parseJSONEntry(apiEntry: NightscoutAPIEntry, now: Date) -> Entry? {
         return nil
     }
 
-    return makeEntry(time: time, bgMgDouble: bgMgDouble, direction: apiEntry.direction ?? "", now: now)
+    return makeEntry(time: time, bgMgDouble: bgMgDouble, direction: entry["direction"] as? String ?? "", now: now)
 }
 
 func parseEntries(from data: Data, now: Date = Date()) -> [Entry] {
     var parsedEntries: [Entry] = []
 
-    if let jsonEntries = try? JSONDecoder().decode([NightscoutAPIEntry].self, from: data) {
-        jsonEntries.forEach { entry in
-            if let parsedEntry = parseJSONEntry(apiEntry: entry, now: now) {
-                parsedEntries.append(parsedEntry)
-            }
-        }
-        return parsedEntries
+    if let jsonEntries = try? JSONSerialization.jsonObject(with: data) as? [Any] {
+        return jsonEntries.compactMap { ($0 as? [String: Any]).flatMap { parseJSONEntry($0, now: now) } }
     }
 
     guard let responseData = String(data: data, encoding: .utf8) else {
@@ -317,62 +310,17 @@ private func refreshDisplay() {
     }
 }
 
+// Nightscout translates the pump age, e.g. "5m ago" or "vor 5m". Any other unit is hours or longer.
+private let minuteUnits = ["m", "м", "хв", "λ", "dk", "perc", "ד", "منذ", "분", "分"]
+
 func pumpDataIndicator(pumpAgo: String) -> String {
-    let pumpAgoRange = NSRange(
-        pumpAgo.startIndex..<pumpAgo.endIndex,
-        in: pumpAgo
-    )
-
-    // Create A NSRegularExpression
-    let capturePattern =
-        #"(?<val>\d+)"# +
-        #"(?<unit>.)"# +
-    #".+"#
-
-    let pumpAgoRegex = try! NSRegularExpression(
-        pattern: capturePattern,
-        options: []
-    )
-
-    // Find the matching capture groups
-    let matches = pumpAgoRegex.matches(
-        in: pumpAgo,
-        options: [],
-        range: pumpAgoRange
-    )
-
-    guard let match = matches.first else {
-        // Handle exception
-        print("couldn't match regex for pumpAgo")
+    guard let match = pumpAgo.firstMatch(of: /(\d+)\s*(\D+)/), let value = Int(match.1) else {
         return ""
     }
-
-    var captures: [String: String] = [:]
-
-    // For each matched range, extract the named capture group
-    for name in ["val", "unit"] {
-        let matchRange = match.range(withName: name)
-        // Extract the substring matching the named capture group
-        if let substringRange = Range(matchRange, in: pumpAgo) {
-            let capture = String(pumpAgo[substringRange])
-            captures[name] = capture
-        }
-    }
-
-    let pumpAgoVal = Int(captures["val"] ?? "0") ?? 0
-    if (captures["unit"] == "m" && pumpAgoVal > 0) {
-        if (pumpAgoVal > 20) {
-            return "☇"
-        }
-
-        if (pumpAgoVal > 10) {
-            return "⚠"
-        }
-    }
-    if (captures["unit"] == "h" || captures["unit"] == "d") {
+    if (value > 20 || !minuteUnits.contains { match.2.hasPrefix($0) }) {
         return "☇"
     }
-    return ""
+    return value > 10 ? "⚠" : ""
 }
 
 func parseExtraInfo(properties: [String: Any]) {
@@ -426,11 +374,16 @@ func bgValueFormatted(entry: Entry? = nil) -> String {
             }
         }
         
-        if (userPrefBg == "mmol") {
-            let diff = store.entries[0].bgMmol - store.entries[closestIndex].bgMmol
+        let previous = store.entries[closestIndex]
+        let isComparable = store.entries[0].time.timeIntervalSince(previous.time) <= 540 // like Nightscout, 9 minutes
+            && store.entries[0].limit == nil && previous.limit == nil
+        if (!isComparable) {
+            // a change across a gap or from LOW/HIGH would be misleading
+        } else if (userPrefBg == "mmol") {
+            let diff = store.entries[0].bgMmol - previous.bgMmol
             bgVal += " " + String(format: "%.1f", diff)
         } else {
-            let diff = store.entries[0].bgMg - store.entries[closestIndex].bgMg
+            let diff = store.entries[0].bgMg - previous.bgMg
             bgVal += " " + String(diff)
         }
     }
@@ -453,7 +406,9 @@ func bgValueFormattedHistory(entry: Entry? = nil) -> String {
     
     var bgVal = ""
     
-    if (userPrefBg == "mmol") {
+    if let limit = entry!.limit {
+        bgVal += limit
+    } else if (userPrefBg == "mmol") {
         bgVal += String(entry!.bgMmol)
     } else {
         bgVal += String(entry!.bgMg)
@@ -494,7 +449,7 @@ func bgMinsAgo(entry: Entry? = nil) -> String {
     guard minutesAgo.isFinite else {
         return ""
     }
-    return String(Int(minutesAgo))
+    return String(max(0, Int(minutesAgo)))
 }
 
 func isStaleEntry(entry: Entry, staleThresholdMin: Int) -> Bool {
