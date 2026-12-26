@@ -30,6 +30,7 @@ class MenuBarWidgetLegacy: ObservableObject, MenuBarWidgetProtocol {
         } else {
             self.statusItem.button?.image = nil
         }
+        self.menu.updateExtraMessage(extraMessage: extraMessage)
 
         if (!store.entries.isEmpty) {
             chartData = store.createChartData()
@@ -88,15 +89,9 @@ class MenuBarWidgetLegacy: ObservableObject, MenuBarWidgetProtocol {
     init() {
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.statusItem.menu = self.menu.build()
-        
-        func destroyStatusItem() {
-            // Remove the status item from the status bar
-            NSStatusBar.system.removeStatusItem(self.statusItem)
-            // Optionally, also remove the observer if it's no longer needed
-            //        NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: self.statusItem.button?.window)
-        }
     }
+
     func destroyStatusItem() {
-    
+        NSStatusBar.system.removeStatusItem(statusItem)
     }
 }
